@@ -29,21 +29,27 @@ function renderSite(template,page,global,manifest,{preview=false,adminOrigin='',
  const data=JSON.stringify(config).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
  // SEO metadata uses stable canonical routes even when older templates contain .html URLs.
  const slug=page?.page_slug||'home';
- // Vercel deployment is the canonical origin while the registrar's domain DNS remains unconfigured.
- const canonical='https://rknassociates.vercel.app/'+slug;
+ // Stable canonical origin for the existing six RKN pages.
+ const canonical='https://rknassociates.online/'+slug;
  if(/<link\s+rel=["']canonical["']/i.test(html)){
   html=html.replace(/<link\s+rel=["']canonical["'][^>]*>/i,'<link rel="canonical" href="'+escapeHtml(canonical)+'">');
  }else html=html.replace('</head>','<link rel="canonical" href="'+escapeHtml(canonical)+'"></head>');
  if(/<meta\s+property=["']og:url["']/i.test(html))html=html.replace(/<meta\s+property=["']og:url["'][^>]*>/i,'<meta property="og:url" content="'+escapeHtml(canonical)+'">');
  else html=html.replace('</head>','<meta property="og:url" content="'+escapeHtml(canonical)+'"></head>');
- if(!/property=["']og:image["']/i.test(html))html=html.replace('</head>','<meta property="og:image" content="https://rknassociates.vercel.app/assets/logo-512.png"></head>');
+ if(!/property=["']og:image["']/i.test(html))html=html.replace('</head>','<meta property="og:image" content="https://rknassociates.online/assets/logo-512.png"></head>');
  if(!/name=["']twitter:card["']/i.test(html))html=html.replace('</head>','<meta name="twitter:card" content="summary"></head>');
  const crumbs={ '@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[
-  {'@type':'ListItem',position:1,name:'RKN Associates',item:'https://rknassociates.vercel.app/home'},
+  {'@type':'ListItem',position:1,name:'RKN Associates',item:'https://rknassociates.online/home'},
   {'@type':'ListItem',position:2,name:slug.charAt(0).toUpperCase()+slug.slice(1),item:canonical}
  ]};
  // Fixed schema only; no customer data and no arbitrary admin-supplied markup.
  html=html.replace('</head>','<script type="application/ld+json">'+JSON.stringify(crumbs).replace(/</g,'\\u003c')+'</script></head>');
+ // Keep existing brand assets and supply consistent search/share identity.
+ if(!/property=["']og:site_name["']/i.test(html))html=html.replace('</head>','<meta property="og:site_name" content="RKN Associates"></head>');
+ if(!preview&&slug==='home'){
+  const brand={'@context':'https://schema.org','@graph':[{'@type':'WebSite','@id':'https://rknassociates.online/#website',name:'RKN Associates',url:'https://rknassociates.online/'},{'@type':'Organization','@id':'https://rknassociates.online/#organization',name:'RKN Associates',url:'https://rknassociates.online/',logo:'https://rknassociates.online/assets/logo-512.png'}]};
+  html=html.replace('</head>','<script type="application/ld+json">'+JSON.stringify(brand).replace(/</g,'\\u003c')+'</script></head>');
+ }
  // Add explicit accessible names to legacy inquiry form selects, without changing submitted field names.
  const inquirySelectLabels={project_type:'Project type',timeline:'Project timeline',interest:'Interior product interest',project:'Interior project type'};
  html=html.replace(/<select\b([^>]*)>/gi,(tag,attrs)=>{

@@ -1,7 +1,7 @@
 const {database}=require('../website-lib/interior-backend');
 const slugs=['home','about','services','interior','projects','contact'];
-// Use the reachable canonical origin until registrar DNS/TLS is restored.
-const host='https://rknassociates.vercel.app';
+// Keep all existing page paths on the verified primary domain.
+const host='https://rknassociates.online';
 const sanitizeDate=v=>{const date=v&&new Date(v);return date&&!Number.isNaN(date.getTime())?date.toISOString().slice(0,10):null;};
 module.exports=async function(req,res){
  res.setHeader('Content-Type','application/xml; charset=utf-8');

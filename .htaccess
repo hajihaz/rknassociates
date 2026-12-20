@@ -8,14 +8,14 @@ RewriteEngine On
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-# ---------- 2. Force non-www (rknassociates.com, not www.) ----------
+# ---------- 2. Force non-www (rknassociates.online, not www.) ----------
 # If you prefer www., comment this block and uncomment the one below it.
-RewriteCond %{HTTP_HOST} ^www\.rknassociates\.com [NC]
-RewriteRule ^(.*)$ https://rknassociates.com/$1 [L,R=301]
+RewriteCond %{HTTP_HOST} ^www\.rknassociates\.online [NC]
+RewriteRule ^(.*)$ https://rknassociates.online/$1 [L,R=301]
 
 # ---- Alternative: Force www ----
-# RewriteCond %{HTTP_HOST} ^rknassociates\.com [NC]
-# RewriteRule ^(.*)$ https://www.rknassociates.com/$1 [L,R=301]
+# RewriteCond %{HTTP_HOST} ^rknassociates\.online [NC]
+# RewriteRule ^(.*)$ https://www.rknassociates.online/$1 [L,R=301]
 
 # ---------- 3. Default document ----------
 DirectoryIndex index.html
