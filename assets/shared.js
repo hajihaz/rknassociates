@@ -206,51 +206,88 @@
 
   // ============= QUOTE FORM SUBMISSION ============= //
   function initQuoteForm() {
+    const fallbackEmail = 'iamhajihaz@gmail.com';
+    const messages = {
+      en: {
+        rejected: 'Your request wasn’t sent. Your details are still here.',
+        uncertain: 'We couldn’t confirm that your request was sent. Your details are still here.',
+        fallback: 'Email RKN directly',
+      },
+      ta: {
+        rejected: 'உங்கள் கோரிக்கை அனுப்பப்படவில்லை. நீங்கள் உள்ளிட்ட விவரங்கள் அப்படியே உள்ளன.',
+        uncertain: 'உங்கள் கோரிக்கை அனுப்பப்பட்டதா என்பதை உறுதிசெய்ய முடியவில்லை. நீங்கள் உள்ளிட்ட விவரங்கள் அப்படியே உள்ளன.',
+        fallback: 'RKN-க்கு நேரடியாக மின்னஞ்சல் அனுப்புங்கள்',
+      },
+    };
     document.querySelectorAll('.cfc-form[data-quote-form], .rkn-form[data-quote-form]').forEach(form => {
+      const successEl = form.querySelector('.form-success');
+      if (successEl) successEl.setAttribute('role', 'status');
+
+      const errorEl = document.createElement('div');
+      errorEl.className = 'form-error';
+      errorEl.setAttribute('role', 'alert');
+      errorEl.hidden = true;
+      const errorText = document.createElement('span');
+      const fallbackLink = document.createElement('a');
+      fallbackLink.href = 'mailto:' + fallbackEmail;
+      errorEl.append(errorText, document.createTextNode(' '), fallbackLink);
+      form.append(errorEl);
+
+      let submitting = false;
+      let successTimer;
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (submitting) return;
+        submitting = true;
+        clearTimeout(successTimer);
+        if (successEl) successEl.classList.remove('visible');
+        errorEl.hidden = true;
+
         const lang = getCurrentLang();
-        const dict = (window.RKN_I18N && window.RKN_I18N[lang]) || window.RKN_I18N.en;
-
-        const data = {
-          name: (form.querySelector('[name=name]') || {}).value || '',
-          phone: (form.querySelector('[name=phone]') || {}).value || '',
-          type: (form.querySelector('[name=project_type]') || {}).value || '',
-          timeline: (form.querySelector('[name=timeline]') || {}).value || '',
-          message: (form.querySelector('[name=message]') || {}).value || '',
-        };
-
-        const successEl = form.querySelector('.form-success');
+        const dict = window.RKN_I18N?.[lang] || window.RKN_I18N?.en;
+        const copy = messages[lang] || messages.en;
         const submitBtn = form.querySelector('button[type=submit]');
         if (submitBtn) submitBtn.disabled = true;
 
-        // 1) POST to Web3Forms in the background (reliable email delivery to iamhajihaz@gmail.com)
-        const formData = new FormData(form);
+        let outcome = 'uncertain';
         try {
-          if (form.action && form.action.indexOf('web3forms.com') !== -1) {
-            await fetch(form.action, {
+          const action = new URL(form.action);
+          if (action.origin === 'https://api.web3forms.com' && action.pathname === '/submit') {
+            const response = await fetch(action.href, {
               method: 'POST',
-              body: formData,
-              headers: { 'Accept': 'application/json' }
+              body: new FormData(form),
+              headers: { Accept: 'application/json' },
             });
+            const result = await response.json().catch(() => null);
+            if (response.ok && result?.success === true) {
+              outcome = 'accepted';
+            } else if ((response.status >= 400 && response.status < 500) ||
+                       (response.ok && result?.success === false)) {
+              outcome = 'rejected';
+            }
+          } else {
+            outcome = 'rejected';
           }
-        } catch (err) {
-          // Silent fail — WhatsApp remains as the backup path
-          console.warn('Web3Forms submit failed:', err);
+        } catch {
+          // A dropped connection does not prove that the provider rejected the request.
+        } finally {
+          submitting = false;
+          if (submitBtn) submitBtn.disabled = false;
         }
 
-
-        // 3) Success state on-page (no navigation)
-        if (successEl) {
-          successEl.textContent = dict.form_success || 'Thank you. We will respond within 24 hours.';
-          successEl.classList.add('visible');
+        if (outcome !== 'accepted') {
+          errorText.textContent = copy[outcome];
+          fallbackLink.textContent = copy.fallback;
+          errorEl.hidden = false;
+          return;
         }
+
         form.reset();
-        if (submitBtn) submitBtn.disabled = false;
-
-        setTimeout(() => {
-          if (successEl) successEl.classList.remove('visible');
-        }, 6000);
+        if (successEl) {
+          successEl.textContent = dict?.form_success || 'Thank you. We will respond within 24 hours.';
+          successEl.classList.add('visible');
+          successTimer = setTimeout(() => successEl.classList.remove('visible'), 6000);
+        }
       });
     });
   }
