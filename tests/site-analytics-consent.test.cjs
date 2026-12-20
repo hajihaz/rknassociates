@@ -5,9 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../assets/customer-analytics.js'), 'utf8');
-function pageHarness({ dnt = false } = {}) {
+function pageHarness({ dnt = false, gpc = false, initialChoice = null } = {}) {
   const data = new Map();
   const session = new Map();
+  if(initialChoice)data.set('rkn-analytics-consent-v1',initialChoice);
   const events = new Map();
   const sent = [];
   let reloads = 0;
@@ -33,15 +34,17 @@ function pageHarness({ dnt = false } = {}) {
   const localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, val) => data.set(key, val), removeItem: key => data.delete(key) };
   const sessionStorage = { getItem: key => session.get(key) ?? null, setItem: (key, val) => session.set(key, val), removeItem: key => session.delete(key) };
   const location = { pathname: '/', origin: 'https://rkn.test', reload: () => { reloads++; } };
+  const browser={ doNotTrack: dnt ? '1' : '0', globalPrivacyControl: gpc };
+  const winEvents=new Map();
   vm.runInNewContext(source, {
-    window: { addEventListener() {} }, document, Element,
-    navigator: { doNotTrack: dnt ? '1' : '0', globalPrivacyControl: false },
+    window: { addEventListener(type,fn){(winEvents.get(type)??winEvents.set(type,[]).get(type)).push(fn);} }, document, Element,
+    navigator: browser,
     location, localStorage, sessionStorage, Date, URL,
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}` },
-    fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true }; },
+    fetch: async (url, opts) => { assert.equal(opts.credentials,'omit');assert.equal(opts.referrerPolicy,'no-referrer');sent.push(JSON.parse(opts.body)); return { ok: true }; },
     setInterval() {},
   }, { timeout: 1000 });
-  return { sent, data, session, events, document, reloads: () => reloads };
+  return { sent, data, session, events, winEvents, browser, document, reloads: () => reloads };
 }
 function choose(dialog, label) {
   const button = dialog.children.find(el => el.tagName === 'BUTTON' && el.textContent === label);
@@ -52,8 +55,9 @@ function choose(dialog, label) {
 test('no collection before consent, opt in, opt out, and allow re-selection', () => {
   const ctx = pageHarness();
   assert.equal(ctx.sent.length, 0);
-  assert.ok(ctx.document.getElementById('rkn-analytics-choice'));
+  assert.equal(ctx.document.getElementById('rkn-analytics-choice'),null,'no unsolicited prompt');
   assert.ok(ctx.document.getElementById('rkn-analytics-manage'));
+  ctx.document.getElementById('rkn-analytics-manage').click();
   choose(ctx.document.getElementById('rkn-analytics-choice'), 'Allow analytics');
   assert.deepEqual(ctx.sent.map(ev => ev.kind), ['visit', 'view']);
   ctx.document.getElementById('rkn-analytics-manage').click();
@@ -78,4 +82,29 @@ test('analytics privacy button accessible name includes its visible label',()=>{
  const ctx=pageHarness();
  const manage=ctx.document.getElementById('rkn-analytics-manage');
  assert.match(manage.getAttribute('aria-label'),/^Privacy settings/);
+});
+
+test('GPC overrides previous consent and creates no identity or analytics requests',()=>{
+ const ctx=pageHarness({gpc:true,initialChoice:'yes'});
+ assert.equal(ctx.sent.length,0);
+ assert.equal(ctx.data.has('rkn-analytics-visitor-v1'),false);
+ assert.equal(ctx.document.getElementById('rkn-analytics-manage'),null);
+});
+test('cross-tab withdrawal stops events and clears identity',()=>{
+ const ctx=pageHarness({initialChoice:'yes'});
+ assert.equal(ctx.sent.length,2);
+ ctx.data.set('rkn-analytics-consent-v1','no');
+ for(const fn of ctx.winEvents.get('storage')||[])fn({key:'rkn-analytics-consent-v1'});
+ assert.equal(ctx.data.has('rkn-analytics-visitor-v1'),false);
+ assert.equal(ctx.session.has('rkn-analytics-session-v1'),false);
+ for(const fn of ctx.events.get('click')||[])fn({isTrusted:true,target:new ctx.document.body.constructor('a')});
+ assert.equal(ctx.sent.length,2);
+});
+test('closing optional choice is not consent and creates no IDs',()=>{
+ const ctx=pageHarness();
+ ctx.document.getElementById('rkn-analytics-manage').click();
+ choose(ctx.document.getElementById('rkn-analytics-choice'),'Close');
+ assert.equal(ctx.sent.length,0);
+ assert.equal(ctx.data.has('rkn-analytics-visitor-v1'),false);
+ assert.equal(ctx.document.getElementById('rkn-analytics-choice'),null);
 });
