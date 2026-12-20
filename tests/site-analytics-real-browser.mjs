@@ -6,7 +6,8 @@ import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 const mod=process.env.PLAYWRIGHT_MODULE||'playwright';
-const {chromium,webkit}=await import(mod);
+const imported=await import(mod);
+const {chromium,webkit}=imported.default||imported;
 const origin=process.env.RKN_TEST_ORIGIN||'http://127.0.0.1:49388';
 const routes=['/','/services.html','/projects.html'];
 // Serve the actual Vercel page renderer, not raw HTML. Static servers omit its
@@ -35,8 +36,11 @@ const server=createServer((req,res)=>{
 await new Promise((ok,fail)=>server.once('error',fail).listen(new URL(origin).port,'127.0.0.1',ok));
 let count=0;
 try {
-for(const [label,browserType,mobile] of [['Chromium desktop',chromium,false],['WebKit mobile',webkit,true]]){
- const browser=await browserType.launch({headless:true});
+const chromiumOnly=process.env.RKN_TEST_CHROMIUM_ONLY==='1';
+const cases=[['Chromium desktop',chromium,false],chromiumOnly?['Chromium mobile',chromium,true]:['WebKit mobile',webkit,true]];
+for(const [label,browserType,mobile] of cases){
+ const executablePath=browserType===chromium?process.env.RKN_TEST_CHROMIUM_EXECUTABLE:undefined;
+ const browser=await browserType.launch({headless:true,...(executablePath?{executablePath,args:['--no-sandbox']}: {})});
  try{
   const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1360,height:900},isMobile:mobile,hasTouch:mobile});
   const events=[];
@@ -51,6 +55,9 @@ for(const [label,browserType,mobile] of [['Chromium desktop',chromium,false],['W
   });
   const home=await context.newPage();
   await home.goto(origin+'/',{waitUntil:'domcontentloaded',timeout:16000});
+  await home.locator('#rkn-analytics-manage').waitFor({timeout:10000});
+  assert.equal(await home.locator('#rkn-analytics-choice').count(),0);
+  await home.locator('#rkn-analytics-manage').click();
   await home.locator('#rkn-analytics-choice').waitFor({timeout:10000});
   assert.equal(events.length,0,`${label}: events before consent`);
   await home.getByRole('button',{name:'Allow analytics'}).click();
