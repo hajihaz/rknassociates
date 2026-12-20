@@ -64,6 +64,21 @@ for(const [label,browserType,mobile] of cases){
   await home.waitForFunction(()=>localStorage.getItem('rkn-analytics-consent-v1')==='yes');
   await home.waitForTimeout(100);
   assert.deepEqual(events.map(e=>e.kind),['visit','view'],`${label}: first visit must have exactly one view`);
+  // True browser input; the mock transport must receive an allowlisted category,
+  // never the element's private-looking text or arbitrary data attribute.
+  await home.evaluate(()=>{
+   const b=document.createElement('button');b.id='uae-test-tap';
+   b.textContent='private-test@example.invalid';b.dataset.analytics='private-test-secret';
+   b.style.cssText='position:fixed;left:10px;top:100px;z-index:2147483647;padding:12px';
+   document.body.appendChild(b);
+  });
+  await home.locator('#uae-test-tap').click();
+  await home.waitForTimeout(100);
+  const tap=events.find(e=>e.kind==='tap');
+  assert.equal(tap?.target,'button',`${label}: click target allowlist`);
+  assert.ok(!JSON.stringify(events).includes('private-test'),`${label}: no private element text or attribute`);
+  count++;
+  await home.evaluate(()=>document.getElementById('uae-test-tap')?.remove());
   for(const route of routes.slice(1)){
    const page=home;
    await page.goto(origin+route,{waitUntil:'domcontentloaded',timeout:16000});

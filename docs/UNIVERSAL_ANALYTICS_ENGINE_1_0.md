@@ -25,4 +25,4 @@ The RKN browser adapter uses first-party storage only after an explicit Allow an
 
 ## Checkpoint
 
-RKN core and website adapter are implemented on a dedicated branch. Local Node test suite: 13 passing, including prior regression cases and new fail-closed behavior. Real browser verification is outstanding in the current environment until a browser executable is available. Production, database status, cross-project adapters, and final acceptance are not yet verified. Do not merge or advertise this as deployed before the release gate passes.
+RKN core and website adapter are implemented on a dedicated branch. Local Node test suite: 13 passing, including prior regression cases and new fail-closed behavior. Headless desktop Chrome and mobile WebKit navigation/withdrawal cases passed on the Mac. The expanded real-browser tap-category regression must be rerun before merge. Production, database status, cross-project adapters, and final acceptance are not yet verified. Do not merge or advertise this as deployed before the release gate passes.
